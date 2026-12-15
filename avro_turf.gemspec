@@ -20,7 +20,6 @@ Gem::Specification.new do |spec|
   spec.require_paths = ["lib"]
 
   spec.add_dependency "avro", ">= 1.11.3", "< 1.13"
-  spec.add_dependency "excon", ">= 0.104", "< 2"
   spec.add_dependency "logger"
 
   spec.add_development_dependency "rake", "~> 13.0"

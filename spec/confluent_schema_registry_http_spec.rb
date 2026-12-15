@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tmpdir"
 require "webmock/rspec"
 require "avro_turf/confluent_schema_registry"
 
@@ -11,9 +12,12 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
   let(:requests) { Queue.new }
 
   around do |example|
+    proxies = ENV.select { |key, _| %w[http_proxy https_proxy no_proxy].include?(key.downcase) }
+    proxies.each_key { |key| ENV.delete(key) }
     WebMock.disable!
     example.run
   ensure
+    ENV.update(proxies)
     WebMock.enable!
     @worker&.kill&.join
     server.close
@@ -30,6 +34,10 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
           requests << [headers, body]
           status = statuses.shift || 200
           next if status == :disconnect
+          if status.respond_to?(:call)
+            status.call(socket)
+            next
+          end
 
           response = block ? block.call(headers) : {id: 42}.to_json
           socket.write("HTTP/1.1 #{status} Test\r\nContent-Length: #{response.bytesize}\r\n\r\n#{response}")
@@ -65,8 +73,88 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
 
   it "does not replay registration after a lost response" do
     serve(:disconnect)
-    expect { registry.register("person", "string") }.to raise_error(Excon::Error::Socket)
+    expect { registry.register("person", "string") }.to raise_error(EOFError)
     expect(requests.size).to eq(1)
+  end
+
+  it "retries an incomplete response even if the bytes received form valid JSON" do
+    serve(->(socket) { socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"id\":1}") }, 200)
+    expect(registry.check("person", "string")).to eq("id" => 42)
+    expect(requests.size).to eq(2)
+  end
+
+  it "rejects unexpected successful statuses without retrying" do
+    serve(201)
+    expect { registry.subjects }.to raise_error(Net::HTTPError) do |error|
+      expect(error.response.code).to eq("201")
+      expect(error.response.body).to eq('{"id":42}')
+    end
+    expect(requests.size).to eq(1)
+  end
+
+  context "with a request timeout" do
+    let(:options) { {timeout: 0.2, retry_limit: 2} }
+
+    it "shares the budget across reads and starts a fresh one on retry" do
+      slow = lambda do |socket|
+        socket.write("HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n")
+        ['{"id":', "1", "}"].each do |piece|
+          break if socket.wait_readable(0.09)
+          socket.write(piece)
+        end
+      end
+      serve(slow, 200)
+      expect(registry.check("person", "string")).to eq("id" => 42)
+      expect(requests.size).to eq(2)
+    end
+
+    it "propagates an interrupt even if reading the chunk terminator times out" do
+      interrupt = Class.new(Exception) # rubocop:disable Lint/InheritException
+      client = Thread.current
+      partial_chunk = lambda do |socket|
+        socket.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n[")
+        sleep 0.05
+        client.raise(interrupt)
+        socket.wait_readable(1)
+      end
+      serve(partial_chunk, 200)
+      expect { registry.subjects }.to raise_error(interrupt)
+      expect(requests.size).to eq(1)
+    end
+  end
+
+  context "with a Unix socket proxy" do
+    around do |example|
+      Dir.mktmpdir do |dir|
+        @path = File.join(dir, "proxy.sock")
+        example.run
+      end
+    end
+
+    let(:server) { UNIXServer.new(@path) }
+    let(:options) { {proxy: "unix://#{@path}"} }
+    let(:url) { "http://registry.example.com:8081" }
+
+    it "sends the absolute registry URL to the socket" do
+      serve
+      expect(registry.register("person", "string")).to eq(42)
+      expect(requests.pop.first.lines.first).to eq("POST #{url}/subjects/person/versions HTTP/1.1\r\n")
+    end
+
+    context "with an HTTPS registry" do
+      let(:url) { "https://registry.example.com:8081" }
+
+      it "warns that the local hop is plain HTTP and sends only the path" do
+        verbose = $VERBOSE
+        $VERBOSE = true
+        serve
+        expect { registry }.to output(/plain text/).to_stderr
+        expect(registry.register("person", "string")).to eq(42)
+        expect(requests.pop.first.lines.first).to eq("POST /subjects/person/versions HTTP/1.1\r\n")
+      ensure
+        $VERBOSE = verbose
+      end
+    end
   end
 
   context "with a retry limit" do
@@ -74,7 +162,7 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
 
     it "counts the initial attempt and disables implicit client retries" do
       serve(:disconnect, :disconnect, 200)
-      expect { registry.subjects }.to raise_error(Excon::Error::Socket)
+      expect { registry.subjects }.to raise_error(EOFError)
       expect(requests.size).to eq(2)
     end
   end
