@@ -20,8 +20,8 @@ class AvroTurf::ConfluentSchemaRegistry
       @uri = URI.parse(url)
       raise ArgumentError, "Expected an HTTP or HTTPS registry URL" unless @uri.is_a?(URI::HTTP) && @uri.host
 
-      @user = @uri.user ? URI::DEFAULT_PARSER.unescape(@uri.user) : user
-      @password = @uri.password ? URI::DEFAULT_PARSER.unescape(@uri.password) : password
+      @user = @uri.user || user
+      @password = @uri.password || password
       @proxy = parse_proxy(environment_proxy || proxy)
       @unix_path = @proxy[:path] if @proxy && @proxy[:scheme] == "unix"
       @resolver = resolv_resolver unless @unix_path

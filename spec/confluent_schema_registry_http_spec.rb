@@ -168,7 +168,7 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
   end
 
   context "with a proxy and custom resolver" do
-    let(:url) { "http://a+b:p%40ss@registry.example.com/ignored?default=yes" }
+    let(:url) { "http://a+b%2520:p%2540ss@registry.example.com/ignored?default=yes" }
     let(:resolver) { double("resolver") }
     let(:options) do
       {proxy: "http://user:pass@proxy.example.com:#{server.addr[1]}", resolv_resolver: resolver,
@@ -181,7 +181,8 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
       expect(registry.fetch(7)).to eq("int")
       headers = requests.pop.first
       expect(headers.lines.first).to eq("GET http://registry.example.com/api/schemas/ids/7?subject=%3A.one+two%3A HTTP/1.1\r\n")
-      expect(headers).to include("Host: registry.example.com\r\n", "\r\nAuthorization: Basic YStiOnBAc3M=\r\n",
+      expect(headers[/^Authorization: Basic (\S+)/i, 1].unpack1("m0")).to eq("a+b%20:p%40ss")
+      expect(headers).to include("Host: registry.example.com\r\n",
         "Proxy-Authorization: Basic dXNlcjpwYXNz\r\n", "Accept-Encoding: deflate, gzip\r\n")
     end
   end
