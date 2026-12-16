@@ -151,8 +151,8 @@ class AvroTurf::ConfluentSchemaRegistry
         http.proxy_address = address || @proxy[:hostname]
         http.proxy_port = @proxy[:port]
         if @proxy[:user] || @proxy[:password]
-          http.proxy_user = URI.decode_www_form_component(@proxy[:user].to_s)
-          http.proxy_pass = URI.decode_www_form_component(@proxy[:password].to_s)
+          http.proxy_user = URI::DEFAULT_PARSER.unescape(@proxy[:user].to_s)
+          http.proxy_pass = URI::DEFAULT_PARSER.unescape(@proxy[:password].to_s)
         end
       elsif address
         http.ipaddr = address

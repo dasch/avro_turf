@@ -167,11 +167,22 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
     end
   end
 
+  context "with proxy options supplied as a hash" do
+    let(:options) { {proxy: {host: "127.0.0.1", port: server.addr[1], user: "a+b", password: "p%2Bss"}} }
+    let(:url) { "http://registry.example.com" }
+
+    it "preserves literal plus signs and decodes percent escapes in proxy credentials" do
+      serve
+      registry.register("person", "string")
+      expect(requests.pop.first[/^Proxy-Authorization: Basic (\S+)/i, 1].unpack1("m0")).to eq("a+b:p+ss")
+    end
+  end
+
   context "with a proxy and custom resolver" do
     let(:url) { "http://a+b%2520:p%2540ss@registry.example.com/ignored?default=yes" }
     let(:resolver) { double("resolver") }
     let(:options) do
-      {proxy: "http://user:pass@proxy.example.com:#{server.addr[1]}", resolv_resolver: resolver,
+      {proxy: "http://a+b:p+ss%20%2B@proxy.example.com:#{server.addr[1]}", resolv_resolver: resolver,
        user: "ignored", path_prefix: "api", schema_context: "one two"}
     end
 
@@ -182,8 +193,8 @@ describe AvroTurf::ConfluentSchemaRegistry, "over HTTP" do
       headers = requests.pop.first
       expect(headers.lines.first).to eq("GET http://registry.example.com/api/schemas/ids/7?subject=%3A.one+two%3A HTTP/1.1\r\n")
       expect(headers[/^Authorization: Basic (\S+)/i, 1].unpack1("m0")).to eq("a+b%20:p%40ss")
-      expect(headers).to include("Host: registry.example.com\r\n",
-        "Proxy-Authorization: Basic dXNlcjpwYXNz\r\n", "Accept-Encoding: deflate, gzip\r\n")
+      expect(headers[/^Proxy-Authorization: Basic (\S+)/i, 1].unpack1("m0")).to eq("a+b:p+ss +")
+      expect(headers).to include("Host: registry.example.com\r\n", "Accept-Encoding: deflate, gzip\r\n")
     end
   end
 end
