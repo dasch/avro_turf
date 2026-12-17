@@ -102,7 +102,7 @@ describe AvroTurf::ConfluentSchemaRegistry do
       end
 
       it "gives up once the timeout is reached" do
-        expect { registry.fetch(1) }.to raise_error(Excon::Error::Timeout, "request timeout reached")
+        expect { registry.fetch(1) }.to raise_error(Timeout::Error, "request timeout reached")
       end
     end
   end

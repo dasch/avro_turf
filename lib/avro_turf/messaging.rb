@@ -50,7 +50,7 @@ class AvroTurf
     # namespace            - The String default schema namespace.
     # registry_path_prefix - The String URL path prefix used to namespace schema registry requests (optional).
     # logger               - The Logger that should be used to log information (optional).
-    # proxy                - Forward the request via  proxy (optional).
+    # proxy                - Forward the request via a proxy (optional). Unix socket proxies receive plain HTTP.
     # user                 - User for basic auth (optional).
     # password             - Password for basic auth (optional).
     # ssl_ca_file          - Name of file containing CA certificate (optional).
@@ -62,7 +62,7 @@ class AvroTurf
     # client_key_data      - In-memory client private key to go with client_cert_data (optional).
     # client_chain_data    - In-memory client certificate chain (optional).
     # connect_timeout      - Timeout to use in the connection with the schema registry (optional).
-    # timeout              - Maximum duration of each request to the schema registry, in seconds (optional).
+    # timeout              - Best-effort time budget per registry request attempt, in seconds (optional).
     # resolv_resolver      - Custom domain name resolver (optional).
     def initialize(
       registry: nil,
@@ -171,7 +171,7 @@ class AvroTurf
       writer.write(message, encoder)
 
       stream.string
-    rescue Excon::Error::NotFound
+    rescue ConfluentSchemaRegistry::NotFound
       if schema_id
         raise SchemaNotFoundError.new("Schema with id: #{schema_id} is not found on registry")
       else
@@ -225,7 +225,7 @@ class AvroTurf
       message = reader.read(decoder)
 
       DecodedMessage.new(schema_id, writers_schema, readers_schema, message)
-    rescue Excon::Error::NotFound
+    rescue ConfluentSchemaRegistry::NotFound
       raise SchemaNotFoundError.new("Schema with id: #{schema_id} is not found on registry")
     end
 

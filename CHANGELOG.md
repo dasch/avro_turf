@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Add `timeout` parameter to `AvroTurf::Messaging` and `AvroTurf::ConfluentSchemaRegistry` to set Excon's request timeout, a deadline for each request to the schema registry
+- Replace Excon with Ruby's `Net::HTTP`. If you rescue `Excon::Error::NotFound`, rescue `AvroTurf::ConfluentSchemaRegistry::NotFound` instead. For other unexpected HTTP statuses, rescue `Net::HTTPError` and check `error.response.code` (a string). Replace `Excon::Error::Timeout` with `Timeout::Error`. Connection failures now raise native errors such as `SocketError`, `SystemCallError`, `IOError` or `OpenSSL::SSL::SSLError`. `Messaging` still raises `AvroTurf::SchemaNotFoundError` for missing schemas.
+- TLS uses OpenSSL's default trust store without Excon's supplemental CA bundle. If your registry relies on a missing root, update the system CA certificates or supply `ssl_ca_file`.
+- Add `timeout` to `AvroTurf::Messaging` and `AvroTurf::ConfluentSchemaRegistry` as a best-effort budget per request attempt. Each retry starts a fresh budget. Slow headers and cleanup of incomplete HTTP chunks can exceed it.
 - Add `logger` as a runtime dependency, as it is no longer a default gem in Ruby 4.0
 
 ## v1.20.2

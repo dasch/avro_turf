@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require "excon"
+require "avro_turf/version"
+require "avro_turf/confluent_schema_registry/http_client"
 
 class AvroTurf::ConfluentSchemaRegistry
   CONTENT_TYPE = "application/vnd.schemaregistry.v1+json"
@@ -30,11 +31,7 @@ class AvroTurf::ConfluentSchemaRegistry
     @schema_context_prefix = schema_context.nil? ? "" : ":.#{schema_context}:"
     @schema_context_options = schema_context.nil? ? {} : {query: {subject: @schema_context_prefix}}
     @logger = logger
-    headers = Excon.defaults[:headers].merge(
-      "Content-Type" => CONTENT_TYPE
-    )
-    params = {
-      headers: headers,
+    @connection = HTTPClient.new(url,
       user: user,
       password: password,
       proxy: proxy,
@@ -49,14 +46,7 @@ class AvroTurf::ConfluentSchemaRegistry
       resolv_resolver: resolv_resolver,
       connect_timeout: connect_timeout,
       timeout: timeout,
-      retry_limit: retry_limit
-    }
-    # Remove nil params to allow Excon to use its default values
-    params.reject! { |_, v| v.nil? }
-    @connection = Excon.new(
-      url,
-      params
-    )
+      retry_limit: retry_limit)
   end
 
   def fetch(id)
@@ -163,17 +153,7 @@ class AvroTurf::ConfluentSchemaRegistry
   end
 
   def request(path, **options)
-    options = {expects: 200}.merge!(options)
     path = File.join(@path_prefix, path) unless @path_prefix.nil?
-    response = begin
-      @connection.request(path: path, **options)
-    rescue Exception # rubocop:disable Lint/RescueException
-      # Excon only resets the connection for StandardError, so an exception
-      # outside that hierarchy (e.g. Rack::Timeout::RequestTimeoutException)
-      # leaves the socket cached with unread bytes still on it.
-      @connection.reset
-      raise
-    end
-    JSON.parse(response.body)
+    JSON.parse(@connection.request(path, **options))
   end
 end

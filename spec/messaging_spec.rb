@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "resolv"
 require "webmock/rspec"
 require "avro_turf/messaging"
 
@@ -533,8 +534,8 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the connect timeout setting to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(connect_timeout: 10)).and_call_original
+    it "passes the connect timeout to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(connect_timeout: 10)).and_call_original
       avro
     end
   end
@@ -556,13 +557,13 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the request timeout setting to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(timeout: 10)).and_call_original
+    it "passes the request timeout to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(timeout: 10)).and_call_original
       avro
     end
   end
 
-  context "with a connect timeout" do
+  context "with a retry limit" do
     let(:avro) {
       AvroTurf::Messaging.new(
         registry_url: registry_url,
@@ -579,8 +580,8 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the connect timeout setting to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(retry_limit: 5)).and_call_original
+    it "passes the retry limit to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(retry_limit: 5)).and_call_original
       avro
     end
   end
@@ -603,14 +604,15 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the proxy setting to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(proxy: proxy_url)).and_call_original
+    it "passes the proxy to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(proxy: proxy_url)).and_call_original
       avro
     end
   end
 
   context "with a custom domain name resolver" do
-    let(:resolv_resolver) { Resolv.new([Resolv::Hosts.new, Resolv::DNS.new(nameserver: ["127.0.0.1", "127.0.0.1"])]) }
+    let(:resolv_resolver) { instance_double(Resolv) }
+    before { allow(resolv_resolver).to receive(:each_address).and_yield("127.0.0.1") }
     let(:avro) {
       AvroTurf::Messaging.new(
         registry_url: registry_url,
@@ -627,8 +629,8 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the domain name resolver setting to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(resolv_resolver: resolv_resolver)).and_call_original
+    it "passes the domain name resolver to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(resolv_resolver: resolv_resolver)).and_call_original
       avro
     end
   end
@@ -651,8 +653,8 @@ describe AvroTurf::Messaging do
     it_behaves_like "encoding and decoding with the schema from registry"
     it_behaves_like "encoding and decoding with the schema_id from registry"
 
-    it "passes the client chain to Excon" do
-      expect(Excon).to receive(:new).with(anything, hash_including(client_chain: client_chain)).and_call_original
+    it "passes the client chain to the registry" do
+      expect(AvroTurf::ConfluentSchemaRegistry).to receive(:new).with(registry_url, hash_including(client_chain: client_chain)).and_call_original
       avro
     end
   end
